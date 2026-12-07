@@ -68,6 +68,9 @@ Rechtsklick auf die App → Öffnen. Meldet es „beschädigt“:
 ```bash
 xattr -cr /Applications/scanflow.app
 ```
+##N8n 
+
+<img width="1289" height="303" alt="grafik" src="https://github.com/user-attachments/assets/ffd16b6b-1ba8-4a89-b77a-be596ed6f668" />
 
 ## Aufbau
 
