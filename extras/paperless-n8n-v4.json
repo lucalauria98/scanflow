@@ -1,0 +1,468 @@
+{
+  "name": "paperless (v4: + Ausstellungsdatum per Gemma)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "paperless-eu",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        4096,
+        1264
+      ],
+      "id": "cbe1b5f9-2bc7-453a-b60e-d3cb826a10b1",
+      "name": "Webhook",
+      "webhookId": "a0ab6647-df51-405d-b9c0-552d6567deac"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a839c486-7447-4f83-a1d2-dff09f2470a8",
+              "name": "doc_id",
+              "value": "={{ $json.body.doc_url.match(/documents\\/(\\d+)/)[1] }}",
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        4320,
+        1264
+      ],
+      "id": "39d8877d-54f5-4c41-ace6-f19b3ca3b73b",
+      "name": "Edit Fields"
+    },
+    {
+      "parameters": {
+        "url": "http://100.127.252.110:8000/api/tags/?page_size=1000",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        4768,
+        1264
+      ],
+      "id": "04495274-20b8-4b1a-b957-22d9f419d871",
+      "name": "Tags holen",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "rwCao2cRyaiuib0U",
+          "name": "Paperless"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "=http://100.127.252.110:8000/api/documents/{{ $json.doc_id }}/",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        4544,
+        1264
+      ],
+      "id": "216a0275-1ea0-44af-b8f6-94aba25b501d",
+      "name": "Dokument holen",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "rwCao2cRyaiuib0U",
+          "name": "Paperless"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const doc   = $('Dokument holen').first().json;\nconst tags  = $('Tags holen').first().json.results;\nconst types = $('Typen holen').first().json.results;\nconst corrs = $('Korrespondenten holen').first().json.results;\n\nreturn [{\n  json: {\n    doc_id: doc.id,\n    content: (doc.content || '').slice(0, 8000),\n    tags: tags.filter(t => t.name !== 'Prüfen')\n              .map(t => t.match ? `- ${t.name}: ${t.match}` : `- ${t.name}`).join('\\n'),\n    types: types.map(t => `- ${t.name}`).join('\\n'),\n    correspondents: corrs.map(c => `- ${c.name}`).join('\\n') || '(noch keine)',\n    tag_map:  Object.fromEntries(tags.map(t => [t.name, t.id])),\n    type_map: Object.fromEntries(types.map(t => [t.name, t.id])),\n    corr_map: Object.fromEntries(corrs.map(c => [c.name, c.id])),\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5472,
+        1264
+      ],
+      "id": "bf7bc536-72f7-49e8-bce4-061152844267",
+      "name": "Daten bündeln"
+    },
+    {
+      "parameters": {
+        "url": "http://100.127.252.110:8000/api/document_types/?page_size=1000",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        4992,
+        1264
+      ],
+      "id": "81c639f1-2982-457c-8628-5c1da246f0be",
+      "name": "Typen holen",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "rwCao2cRyaiuib0U",
+          "name": "Paperless"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "http://100.127.252.110:8000/api/correspondents/?page_size=1000",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        5248,
+        1264
+      ],
+      "id": "0b87974e-ce49-4685-9cba-a873bbe8594b",
+      "name": "Korrespondenten holen",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "rwCao2cRyaiuib0U",
+          "name": "Paperless"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Verfügbare Tags:\n{{ $json.tags }}\n\nVerfügbare Dokumenttypen:\n{{ $json.types }}\n\nBestehende Korrespondenten:\n{{ $json.correspondents }}\n\nDokumenttext:\n{{ $json.content }}",
+        "messages": {
+          "messageValues": [
+            {
+              "message": "Du bist ein Assistent zur Klassifizierung deutscher Dokumente in Paperless-ngx. Analysiere den Dokumenttext und gib NUR ein JSON-Objekt zurück.  BETREFF ZUERST - Die Art des Dokuments steht fast immer im Betreff: die fett gedruckte Zeile nach Anschrift und Datum, direkt vor der Anrede (\"Guten Tag\", \"Sehr geehrte\"). - Leite ART und Dokumenttyp in erster Linie aus dem Betreff ab, nicht aus Wörtern im Fließtext. Beispiel: Betreff \"Ihr Lastschriftmandat\" → Art \"SEPA-Lastschriftmandat\", auch wenn im Text \"Beiträge\" oder \"Kontoauszug\" vorkommt. - Nur wenn es keinen Betreff gibt, die Art aus dem Inhalt ableiten.  ART - Kurze Bezeichnung der Dokumentart, max. 5 Wörter, auf Deutsch. - OHNE Absender und OHNE Datum (die werden automatisch ergänzt). - Beispiele: \"SEPA-Lastschriftmandat\", \"Laborbefund\", \"Stromrechnung\", \"Beitragsbescheid\", \"BAföG-Bescheid Wintersemester 2026\", \"Kündigungsbestätigung Fitnessstudio\"  TAGS - Wähle NUR aus der Liste \"Verfügbare Tags\". Erfinde NIEMALS neue Tags. - Mehrere sind erlaubt, aber nur wenn sie eindeutig passen. - Lieber keinen Tag als einen unpassenden.  DOKUMENTTYP - Wähle GENAU EINEN aus der Liste \"Verfügbare Dokumenttypen\" oder null. - Lieber null als ein Typ, der nur halb passt.  KORRESPONDENT - Der Absender des Dokuments (nicht der Empfänger). - Wenn er in \"Bestehende Korrespondenten\" vorkommt: exakt diesen Namen übernehmen. - Sonst neuen Namen nach Schema: \"Name (Fachrichtung oder Branche, Ort)\"   Beispiele: \"Dr. Müller (HNO, Solingen)\", \"Synlab (Labor, Augsburg)\", \"Finanzamt Solingen\" - Der Empfänger ist meist Luca Lauria – das ist NIE der Korrespondent.  DATUM - Das Ausstellungsdatum des Dokuments: meist oben rechts im Briefkopf oder direkt vor dem Betreff, oft mit Ort davor (\"Solingen, 12.11.2026\"). - Bei Rechnungen das Rechnungsdatum, bei Befunden das Befund- oder Untersuchungsdatum. - NIEMALS das Geburtsdatum (TT.MM.JJJJ, steht oft bei \"geb.\", \"Geburtsdatum\" oder im Patientenfeld). - Auch kein Druck-, Fälligkeits- oder Leistungszeitraum-Datum, wenn ein Ausstellungsdatum existiert. - Format JJJJ-MM-TT. Wenn unklar: null.  AUSGABE (streng dieses Format, kein Text davor oder danach): {\"art\": \"...\", \"datum\": \"JJJJ-MM-TT\" oder null, \"tags\": [\"...\"], \"document_type\": \"...\" oder null, \"correspondent\": \"...\"}"
+            }
+          ]
+        },
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        5696,
+        1264
+      ],
+      "id": "b0b54b41-9324-4c97-829c-4fac4a56f673",
+      "name": "Basic LLM Chain"
+    },
+    {
+      "parameters": {
+        "model": "gemma3:12b",
+        "options": {
+          "temperature": 0,
+          "format": "json"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOllama",
+      "typeVersion": 1,
+      "position": [
+        5696,
+        1488
+      ],
+      "id": "8f0431b5-a654-45d3-94f6-8c4fa22c8cdb",
+      "name": "Ollama Chat Model",
+      "credentials": {
+        "ollamaApi": {
+          "id": "k2dqQkcApB43FqJH",
+          "name": "Ollama account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const d = $('Daten bündeln').first().json;\nlet r = $input.first().json;\nif (typeof r.text === 'string') {\n  r = JSON.parse(r.text.replace(/```json|```/g, '').trim());\n}\n\nconst tagIds   = (r.tags || []).map(n => d.tag_map[n]).filter(Boolean);\nconst typeId   = r.document_type ? (d.type_map[r.document_type] ?? null) : null;\nconst corrName = (r.correspondent || '').trim();\nconst corrId   = d.corr_map[corrName] ?? null;\n\nlet datum = (typeof r.datum === 'string' && /^\\d{4}-\\d{2}-\\d{2}$/.test(r.datum.trim())) ? r.datum.trim() : null;\nif (datum === '0000-00-00') datum = null;\nif (datum && (datum < '1950-01-01' || datum > new Date(Date.now() + 864e5).toISOString().slice(0, 10))) datum = null;\n\nreturn [{ json: {\n  doc_id: d.doc_id,\n  datum,\n  art: (r.art || r.title || 'Dokument').trim(),\n  tag_ids: tagIds,\n  type_id: typeId,\n  corr_name: corrName,\n  corr_id: corrId,\n  corr_new: !!corrName && corrId === null,\n  pruefen_id: d.tag_map['Prüfen'],\n}}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5984,
+        1264
+      ],
+      "id": "2f2ca0d9-2892-448c-831b-a651a805b6fb",
+      "name": "Ergebnis aufbereiten"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "1fbe4c0a-9bf5-4684-a261-311b810841b3",
+              "leftValue": "={{ $json.corr_new }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        6208,
+        1264
+      ],
+      "id": "cabf0dc7-85b1-44dd-b7d1-c4bce8da761e",
+      "name": "Korrespondent neu ?"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://100.127.252.110:8000/api/correspondents/",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ name: $json.corr_name, matching_algorithm: 0 }) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        6448,
+        1152
+      ],
+      "id": "c0d4317e-9782-492a-b03b-5df2817a6147",
+      "name": "Korrespondent anlegen",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "rwCao2cRyaiuib0U",
+          "name": "Paperless"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const e   = $('Ergebnis aufbereiten').first().json;\nconst doc = $('Dokument holen').first().json;\n\nconst corr = e.corr_new ? $('Korrespondent anlegen').first().json.id : e.corr_id;\n\n// Titel = Dateiname auf dem NUC (1:1): \"JJJJ-MM-TT Absender - Dokumentart\"\n// Datum: von Gemma erkannt, sonst das von Paperless\nconst datum   = e.datum || String(doc.created || doc.created_date || '').slice(0, 10);\nconst absender = (e.corr_name || '').replace(/\\s*\\(.*\\)\\s*$/, '').trim();\nconst clean = s => s.replace(/[\\/\\\\:*?\"<>|]/g, '-').replace(/\\s+/g, ' ').trim();\nconst title = clean([datum, absender ? absender + ' -' : '', e.art].filter(Boolean).join(' ')).slice(0, 120);\n\nconst tags = [...new Set([...doc.tags, ...e.tag_ids])];\nif (e.corr_new || !e.type_id) tags.push(e.pruefen_id);\n\nreturn [{ json: {\n  doc_id: e.doc_id,\n  body: Object.assign({ title, tags, document_type: e.type_id, correspondent: corr }, e.datum ? { created: e.datum } : {})\n}}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        6672,
+        1152
+      ],
+      "id": "646a9b5a-7e78-4b88-9f3d-e65b76df40b7",
+      "name": "Update vorbereiten"
+    },
+    {
+      "parameters": {
+        "method": "PATCH",
+        "url": "=http://100.127.252.110:8000/api/documents/{{ $json.doc_id }}/",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        6800,
+        1152
+      ],
+      "id": "92aa8da0-3c03-4789-a46f-609d8e489927",
+      "name": "Dokument aktualisieren",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "rwCao2cRyaiuib0U",
+          "name": "Paperless"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields": {
+      "main": [
+        [
+          {
+            "node": "Dokument holen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tags holen": {
+      "main": [
+        [
+          {
+            "node": "Typen holen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dokument holen": {
+      "main": [
+        [
+          {
+            "node": "Tags holen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Typen holen": {
+      "main": [
+        [
+          {
+            "node": "Korrespondenten holen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Korrespondenten holen": {
+      "main": [
+        [
+          {
+            "node": "Daten bündeln",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Daten bündeln": {
+      "main": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ollama Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Basic LLM Chain": {
+      "main": [
+        [
+          {
+            "node": "Ergebnis aufbereiten",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ergebnis aufbereiten": {
+      "main": [
+        [
+          {
+            "node": "Korrespondent neu ?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Korrespondent neu ?": {
+      "main": [
+        [
+          {
+            "node": "Korrespondent anlegen",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Update vorbereiten",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Korrespondent anlegen": {
+      "main": [
+        [
+          {
+            "node": "Update vorbereiten",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update vorbereiten": {
+      "main": [
+        [
+          {
+            "node": "Dokument aktualisieren",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "eba87b6f-1eb8-4a75-b8f4-21f61f27825a",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "a42ee10e7102ef16a0fef60156ee2e31c48099a731b4b5bc29b61b6b643b7396"
+  },
+  "nodeGroups": [],
+  "id": "JxMImau8DFr5W1O5",
+  "tags": []
+}

@@ -17,4 +17,5 @@ Im Projektroot `npm run dist` ausführen (electron-builder --mac). Ergebnis: `di
 - Paperless-ngx-Zugangsdaten/Erreichbarkeit – offen, nicht verifiziert.
 
 # Letzte Änderung
+2026-12-07 – ~/Scans/.scanflow-index.json, dist/mac-arm64 – Duplikat-App (dist) entfernt, nur /Applications/scanflow.app bleibt; hängendes Dokument 135 (nie von KI umbenannt, kein Titel/Tags) aus „In Bearbeitung“ nach 3_Gesendet verschoben.
 2026-12-07 – AGENTS.md, STATUS.md – Projektgedächtnis neu angelegt, da beide Dateien fehlten.
