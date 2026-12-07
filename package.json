@@ -1,0 +1,29 @@
+{
+  "name": "scanflow",
+  "productName": "scanflow",
+  "version": "1.0.0",
+  "description": "Scans an Trennblättern teilen, prüfen und an Paperless-ngx senden – komplett lokal.",
+  "main": "main.js",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --mac"
+  },
+  "devDependencies": {
+    "electron": "^45.6.1",
+    "electron-builder": "^26.0.0"
+  },
+  "build": {
+    "appId": "de.maestro.scanflow",
+    "productName": "scanflow",
+    "files": ["main.js", "preload.js", "app/**/*"],
+    "directories": { "buildResources": "build", "output": "dist" },
+    "mac": {
+      "category": "public.app-category.productivity",
+      "icon": "build/icon.png",
+      "target": ["dmg"],
+      "identity": "-"
+    }
+  }
+}

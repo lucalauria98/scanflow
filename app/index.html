@@ -1,0 +1,821 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>scanflow</title>
+<style>
+/* VOICE: ruhiges Werkzeug, eine Aufgabe pro Knopf, nichts schickt sich von selbst.
+   IDEA: eine Rohrpost-Strecke: Eingang → Prüfstation → Paperless; der Papierstapel wandert sichtbar.
+   PICTURE: die Strecke selbst, drei Stationen mit großen Zählern, darunter die getrennten Dokumente als Blätter.
+   COLOUR and TYPE: tiefes Grün #00463c, Weiß, Lindgrün #e6f5c8, Koralle #ff6f59 nur für Fehler; Inter Tight + Inter.
+   LAYOUT: grüne Kopfzone mit Strecke, darunter weiße Arbeitsfläche mit Blätter-Raster und Protokoll. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d1714);--ink:light-dark(#10201c,#e8f1ec);--mute:light-dark(#5b6b66,#93a59f);--line:light-dark(#dfe7e3,#22332e);--green:#00463c;--lime:#e6f5c8;--coral:#ff6f59;--card:light-dark(#f6f9f7,#13211d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 -apple-system,system-ui,sans-serif;overflow:hidden}
+#app{height:100vh;display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+#app[hidden]{display:none}
+.scrollarea{overflow:auto}
+h1,h2,.num{font-family:-apple-system,system-ui,sans-serif}
+button{font:600 14px -apple-system,system-ui,sans-serif;min-height:40px;padding:0 16px;border-radius:10px;border:1px solid transparent;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid #9fd36b;outline-offset:2px}
+button:disabled{opacity:.45;cursor:default}
+.pri{background:var(--lime);color:var(--green)}
+.ghost{background:transparent;color:inherit;border-color:currentColor}
+.top{background:var(--green);color:#fff;padding:34px clamp(14px,3vw,32px) 14px;position:relative;-webkit-app-region:drag}
+.top button,.top input,.top select,.top a{-webkit-app-region:no-drag}
+body.modal .top{-webkit-app-region:no-drag}
+.bar{display:flex;align-items:center;gap:10px;min-height:34px}
+.bar h1{margin:0;font-size:20px;letter-spacing:-.01em;flex:1;white-space:nowrap}
+.bar .folders{display:flex;gap:6px}
+.bar #upload{min-height:36px;padding:0 22px}
+.top{padding-bottom:12px}
+.bar .ghost{color:var(--lime);min-height:30px;padding:0 12px;font-size:13px;white-space:nowrap}
+.bar .pri{min-height:34px;padding:0 20px;white-space:nowrap}
+.line{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0;margin-top:12px;position:relative}
+.st{padding:10px 12px 4px;border-top:4px solid rgba(230,245,200,.35);position:relative}
+.st.on{border-top-color:var(--lime)}
+.st::after{content:"";position:absolute;top:-10px;right:-8px;width:16px;height:16px;border-radius:50%;background:var(--green);border:4px solid rgba(230,245,200,.35);z-index:1}
+.st:last-child::after{display:none}
+.st .lab{font-size:13px;color:#cfe3d7;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.num{font-size:clamp(28px,4.5vw,44px);font-weight:700;line-height:1.05;margin:2px 0 4px}
+.st small{display:block;color:#cfe3d7;font-size:13px;margin-bottom:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.st .row{display:flex;gap:6px;flex-wrap:nowrap}
+.st .row .pri{flex:1 1 auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 12px}
+.st .ghost{color:#fff;min-height:40px;font-size:13px;padding:0 10px;flex:none}
+.prog{height:5px;background:rgba(255,255,255,.15);border-radius:3px;margin-top:10px;overflow:hidden;visibility:hidden}
+.prog i{display:block;height:100%;width:0;background:var(--lime);transition:width .2s}
+.band{padding:18px clamp(14px,3vw,32px)}
+.head{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.head h2{margin:0;font-size:19px;flex:1}
+.head span{color:var(--mute);font-size:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:12px}
+.doc{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:6px}
+.doc.off{opacity:.45}
+.doc .pg{aspect-ratio:210/297;background:#fff;border-radius:4px;box-shadow:0 1px 0 var(--line),0 6px 14px rgba(0,40,30,.12);overflow:hidden;display:grid;place-items:center;color:#9aa;font-size:12px}
+.doc .pg img{width:100%;height:100%;object-fit:cover;object-position:top}
+.doc b{font-size:12.5px;line-height:1.3;overflow-wrap:anywhere}
+.meta{display:flex;gap:6px;flex-wrap:wrap;font-size:12px;color:var(--mute)}
+.chip{background:var(--lime);color:var(--green);border-radius:6px;padding:1px 7px;font-weight:600}
+.doc .row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.doc .row label{flex:1 1 100%}
+.doc label{display:flex;gap:6px;align-items:center;font-size:13px;flex:1;cursor:pointer}
+.doc input{width:18px;height:18px;accent-color:var(--green)}
+.doc button{min-height:28px;padding:0 8px;font-size:11.5px;background:transparent;border-color:var(--line);color:inherit}
+.sent{display:grid;gap:10px}
+.srow{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--card)}
+.srow b{display:block;font-size:14px;overflow-wrap:anywhere}
+.steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin:8px 0 4px}
+.steps i{height:6px;border-radius:3px;background:var(--line)}
+.steps i.on{background:light-dark(#00463c,#7fd1a8)}
+.steps i.now{background:light-dark(#00463c,#7fd1a8);animation:blink 1.1s ease-in-out infinite}
+.steps i.bad{background:var(--coral)}
+@keyframes blink{50%{opacity:.35}}
+@media(prefers-reduced-motion:reduce){.steps i.now{animation:none;opacity:.6}}
+.slab{font-size:12px;color:var(--mute);display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.srow.err .slab span:first-child{color:var(--coral)}
+.drop{outline:3px dashed light-dark(#00463c,#7fd1a8);outline-offset:-10px;background:light-dark(#eef7f1,#12251f)}
+.empty{border:2px dashed var(--line);border-radius:12px;padding:34px;text-align:center;color:var(--mute)}
+.logwrap{border-top:1px solid var(--line);padding:8px clamp(14px,3vw,32px) 10px}
+.logwrap summary{cursor:pointer;font-size:13px;color:var(--mute);list-style-position:inside}
+.log{font:12px/1.6 ui-monospace,Menlo,monospace;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin-top:6px;height:90px;overflow:auto;white-space:pre-wrap}
+#last{font-size:13px;color:var(--mute);margin-left:6px}
+.mini{min-height:26px;padding:0 10px;font-size:12px;margin-left:10px;background:transparent;border:1px solid var(--line);color:inherit;border-radius:7px}
+.log{user-select:text;-webkit-user-select:text}
+#last.err{color:var(--coral)}
+.log .err{color:var(--coral)}
+.sheet{position:fixed;inset:0;background:rgba(0,20,15,.55);display:none;place-items:center;padding:16px;z-index:9}
+.sheet.open{display:grid}
+.sheet form{background:var(--bg);border-radius:14px;padding:22px;width:min(520px,100%);display:grid;gap:12px}
+.sheet h2{margin:0;font-size:20px}
+.sheet label{display:grid;gap:4px;font-size:13px;color:var(--mute)}
+.sheet h3{margin:6px 0 0;font-size:15px}
+.sheet .two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.sheet .inl{display:flex;gap:6px}.sheet .inl select{flex:1}.sheet .inl button{min-height:42px;padding:0 10px;color:var(--ink);border-color:var(--line)}
+.sheet select{font:15px -apple-system,system-ui,sans-serif;padding:9px 10px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);width:100%}
+.sheet form{max-height:calc(100vh - 32px);overflow:auto}
+.hintline{font-size:12px;color:var(--mute)}.hintline.err{color:var(--coral)}
+.sheet .chk{display:flex;align-items:center;gap:8px;color:var(--ink);font-size:14px}
+.sheet .chk input{width:18px;height:18px;padding:0;accent-color:var(--green)}
+.sheet input{font:16px -apple-system,system-ui,sans-serif;padding:10px 12px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+.sheet .row{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;position:sticky;bottom:-22px;background:var(--bg);padding:10px 0 4px;margin-top:4px}
+.sheet .pri{background:var(--green);color:#fff}
+#gate{padding:60px max(5vw,18px);display:none}
+#gate h1{font-size:34px;margin:0 0 10px}
+@media(max-width:700px){.bar{flex-wrap:wrap}.bar h1{flex-basis:100%}.st .ghost{font-size:12px;padding:0 8px}.st .row .pri{padding:0 8px}.bar h1{font-size:18px}.bar .ghost{padding:0 8px;font-size:12px}}
+@media(prefers-reduced-motion:reduce){.prog i{transition:none}}
+</style>
+</head>
+<body>
+<div id="gate"><h1>scanflow</h1><p id="gatemsg">Lädt …</p></div>
+
+<div id="app" hidden>
+<header class="top">
+  <div class="bar">
+    <h1>scanflow</h1>
+    <button class="pri" id="upload">Senden</button>
+    <span class="folders">
+      <button class="ghost" id="open1" title="Ordner 1_Eingang öffnen">Eingang</button>
+      <button class="ghost" id="openDone" title="Fertig gesendete Dokumente, 30 Tage">Gesendet</button>
+      <button class="ghost" id="openPl" title="Alle Dokumente aus Paperless, nur lesen">Paperless</button>
+    </span>
+    <button class="ghost" id="cfg" title="Einstellungen">Einstellungen</button>
+  </div>
+  <div class="prog" id="prog"><i></i></div>
+  <span hidden><span id="n1"></span><span id="t1"></span><span id="n3"></span><span id="t3"></span><span id="s1"></span><span id="s3"></span><button id="scan"></button><button id="sync"></button><button id="test"></button><button id="open3"></button></span>
+</header>
+
+<section class="band scrollarea">
+  <div class="head"><h2>Eingang</h2><span id="hint">Dateien hierher ziehen · Haken raus = wird nicht gesendet</span></div>
+  <div class="grid" id="docs"></div>
+  <div class="head" id="sentHead" hidden style="margin-top:26px"><h2>In Bearbeitung</h2><span>aktualisiert sich selbst · fertige wandern nach „Gesendet“</span></div>
+  <div class="sent" id="sent"></div>
+</section>
+
+<details class="logwrap"><summary>Protokoll<span id="last"></span><button type="button" id="copyLog" class="mini">Kopieren</button></summary><div class="log" id="log"></div></details>
+</div>
+
+<div class="sheet" id="sheet"><form id="form">
+  <h2>Einstellungen</h2>
+  <label>Paperless-Adresse<input id="fUrl" placeholder="http://100.127.252.110:8000" autocomplete="off"></label>
+  <label>API-Token (Paperless → Profil → API-Token)<input id="fTok" type="password" autocomplete="off"></label>
+  <label>Basisordner<input id="fBase" placeholder="~/Scans"></label>
+  <h3>Scanner</h3>
+  <label>Gerät im Netzwerk<span class="inl"><select id="fDev"><option value="">– erst suchen –</option></select><button type="button" class="ghost" id="fFind">Suchen</button></span></label>
+  <label>… oder IP-Adresse von Hand<input id="fIp" placeholder="z. B. 192.168.1.232" autocomplete="off"></label>
+  <div class="two"><label>Quelle<select id="fSrc"><option value="duplex">Einzug beidseitig</option><option value="feeder">Einzug einseitig</option><option value="glass">Glas</option></select></label>
+  <label>Auflösung<select id="fDpi"><option>200</option><option selected>300</option><option>400</option><option>600</option></select></label></div>
+  <div class="two"><label>Farbe<select id="fBit"><option value="gray">Graustufen</option><option value="color">Farbe</option><option value="bw">Schwarzweiß</option></select></label>
+  <label>Papier<select id="fSize"><option value="auto">Automatisch</option><option value="a4">A4</option><option value="letter">Letter</option><option value="legal">Legal</option></select></label></div>
+  <label class="chk"><input type="checkbox" id="fBlank"> Leere Seiten entfernen</label>
+  <small id="fNaps" class="hintline">„Suchen“ findet Scanner mit AirScan/eSCL im selben Netz.</small>
+  <div class="row"><button type="button" class="ghost" id="fTest" style="margin-right:auto">Verbindung testen</button><button type="button" class="ghost" id="fCancel">Abbrechen</button><button class="pri">Speichern</button></div>
+</form></div>
+
+<script src="vendor/pdf.min.js"></script>
+<script src="vendor/pdf.worker.min.js"></script>
+<script src="vendor/pdf-lib.min.js"></script>
+<script src="vendor/zxing.min.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const CFG_DIR = "~/.config/scanflow", CFG = CFG_DIR + "/config.json";
+const SEP = "PATCHT", ASN = /^ASN(\d+)$/, SCALE = 2.5;
+let D, home = "", cfg = { url: "", token: "", base: "~/Scans", device: "", scanUrl: "", ip: "", source: "duplex", dpi: "300", bitdepth: "gray", pagesize: "auto", rot: "180", dropBlank: true }, busy = false;
+
+const P = () => {
+  const b = cfg.base.replace(/\/$/, "");
+  return { in: b + "/1_Eingang", work: b + "/2_In Bearbeitung", done: b + "/3_Gesendet", raw: b + "/3_Gesendet/Rohscans", idx: b + "/.scanflow-index.json", pl: b + "/4_Paperless",
+    links: [b + "/Paperless", b + "/3_Paperless"],
+    old: [[b + "/Eingang", b + "/1_Eingang"], [b + "/2_Vorschau", b + "/1_Eingang"], [b + "/Gesendet/Rohscans", b + "/3_Gesendet/Rohscans"], [b + "/Gesendet", b + "/3_Gesendet"],
+          [b + "/2_Gesendet/Rohscans", b + "/3_Gesendet/Rohscans"], [b + "/2_Gesendet", b + "/3_Gesendet"], [b + "/3_Hochgeladen", b + "/3_Gesendet"], [b + "/9_Rohscans", b + "/3_Gesendet/Rohscans"]] };
+};
+const abs = p => p.startsWith("~/") ? home + p.slice(1) : p;
+
+function log(msg, err) {
+  const l = $("log"), d = document.createElement("div");
+  d.textContent = new Date().toLocaleTimeString("de-DE") + "  " + msg;
+  if (err) d.className = "err";
+  l.prepend(d);
+  const s = $("last"); s.textContent = "· " + msg; s.className = err ? "err" : "";
+  if (D?.fs && home) D.fs.appendFile(cfg.base.replace(/\/$/, "") + "/scanflow.log", `${new Date().toISOString()} ${err ? "FEHLER " : ""}${msg}\n`, "utf8").catch(() => {});
+}
+function progress(f) {
+  const p = $("prog");
+  p.style.visibility = f == null ? "hidden" : "visible";
+  p.firstElementChild.style.width = ((f || 0) * 100) + "%";
+}
+function setBusy(b) {
+  busy = b;
+  for (const id of ["scan", "upload", "sync", "test", "cfg"]) $(id).disabled = b;
+}
+
+function drawIcon() {
+  const c = document.createElement("canvas"); c.width = c.height = 256;
+  const g = c.getContext("2d");
+  g.fillStyle = "#00463c"; g.beginPath(); g.roundRect(8, 8, 240, 240, 54); g.fill();
+  g.save(); g.translate(128, 120); g.rotate(-0.08);
+  g.fillStyle = "rgba(0,0,0,.25)"; g.fillRect(-52, -78, 108, 140);
+  g.fillStyle = "#fff"; g.fillRect(-56, -84, 108, 140);
+  g.fillStyle = "#b9cfc4"; for (let i = 0; i < 5; i++) g.fillRect(-42, -62 + i * 18, i === 4 ? 46 : 80, 7);
+  g.restore();
+  g.fillStyle = "#e6f5c8"; g.beginPath(); g.roundRect(34, 168, 188, 44, 14); g.fill();
+  g.fillStyle = "#00463c"; g.fillRect(56, 186, 144, 8);
+  g.fillStyle = "#ff6f59"; g.beginPath(); g.arc(200, 190, 6, 0, 7); g.fill();
+  return c.toDataURL("image/png");
+}
+
+async function loadCfg() {
+  try { cfg = { ...cfg, ...JSON.parse(await D.fs.readFile(CFG, "utf8")) }; } catch (e) { if (!e.message.startsWith("ENOENT")) log("Einstellungen nicht lesbar: " + e.message, 1); }
+}
+async function saveCfg() {
+  await D.fs.mkdir(CFG_DIR, { recursive: true });
+  await D.fs.writeFile(CFG, JSON.stringify(cfg, null, 2), "utf8");
+}
+async function ensureDirs() {
+  const p = P(); for (const d of [p.in, p.work, p.done, p.raw]) await D.fs.mkdir(d, { recursive: true });
+  for (const [from, to] of p.old) {          // Umzug aus älteren Ordnerstrukturen
+    if (!(await D.fs.exists(from))) continue;
+    for (const e of await D.fs.readdir(from).catch(() => [])) {
+      if (!e.isFile || e.name === ".DS_Store") continue;
+      if (e.name === ".scanflow-index.json") { if (!(await D.fs.exists(p.idx))) await D.fs.rename(from + "/" + e.name, p.idx).catch(() => {}); continue; }
+      const dst = to + "/" + e.name;
+      if (!(await D.fs.exists(dst))) await D.fs.rename(from + "/" + e.name, dst).catch(() => {});
+    }
+    await D.fs.rm(from + "/.DS_Store").catch(() => {});
+    await D.fs.rmdir(from).catch(() => {});
+  }
+  for (const l of p.links) if (!(await D.fs.exists(p.pl)) && (await D.fs.lstat(l).catch(() => null))?.isSymbolicLink) await D.fs.rename(l, p.pl).catch(() => {});
+  // noch nicht fertige Dokumente gehören nach „2_In Bearbeitung“
+  const idx = await loadIndex();
+  for (const k of Object.keys(idx)) if (!(await D.fs.exists(p.work + "/" + k)) && await D.fs.exists(p.done + "/" + k)) await D.fs.rename(p.done + "/" + k, p.work + "/" + k).catch(() => {});
+}
+async function pdfs(dir) {
+  try { return (await D.fs.readdir(dir)).filter(e => e.isFile && /\.pdf$/i.test(e.name)).map(e => e.name).sort(); }
+  catch (e) { return []; }
+}
+
+// ---------- Barcodes ----------
+let detector = null;
+async function initDetector() {
+  try {
+    if ("BarcodeDetector" in window) {
+      const f = await BarcodeDetector.getSupportedFormats();
+      if (f.includes("code_128")) detector = new BarcodeDetector({ formats: ["code_128", "qr_code"].filter(x => f.includes(x)) });
+    }
+  } catch (e) { detector = null; }
+}
+const zx = (() => {
+  if (!window.ZXing) return null;
+  const hints = new Map();
+  hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS, [ZXing.BarcodeFormat.CODE_128, ZXing.BarcodeFormat.QR_CODE]);
+  hints.set(ZXing.DecodeHintType.TRY_HARDER, true);
+  const r = new ZXing.MultiFormatReader(); r.setHints(hints);
+  return c => { try { return r.decode(new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(new ZXing.HTMLCanvasElementLuminanceSource(c)))).getText(); } catch (e) { return null; } };
+})();
+function crop(src, x, y, w, h) {
+  const c = document.createElement("canvas"); c.width = w; c.height = h;
+  c.getContext("2d").drawImage(src, x, y, w, h, 0, 0, w, h); return c;
+}
+// Papier vor grauem Scanner-Hintergrund finden; liefert Kasten in Canvas-Pixeln oder null
+function paperBox(canvas) {
+  const w = 400, h = Math.round(canvas.height * w / canvas.width), c = document.createElement("canvas"); c.width = w; c.height = h;
+  const g = c.getContext("2d", { willReadFrequently: true }); g.drawImage(canvas, 0, 0, w, h);
+  const d = g.getImageData(0, 0, w, h).data, L = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) L[i] = d[i * 4] * .3 + d[i * 4 + 1] * .59 + d[i * 4 + 2] * .11;
+  const med = a => { a.sort((x, y) => x - y); return a[a.length >> 1]; };
+  const bw = Math.max(2, Math.round(w * .012)), bh = Math.max(2, Math.round(h * .012)), sides = { t: [], b: [], l: [], r: [] };
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const v = L[y * w + x];
+    if (y < bh) sides.t.push(v); if (y >= h - bh) sides.b.push(v); if (x < bw) sides.l.push(v); if (x >= w - bw) sides.r.push(v);
+  }
+  const dark = Object.values(sides).filter(s => med(s.slice()) < 200);   // Seiten, an denen grauer Hintergrund zu sehen ist
+  if (!dark.length) return null;
+  const bg = med(dark.flat()), rows = new Float32Array(h), cols = new Float32Array(w);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (Math.abs(L[y * w + x] - bg) > 35) { rows[y]++; cols[x]++; }
+  let rmax = 0, cmax = 0; for (let y = 0; y < h; y++) { rows[y] /= w; rmax = Math.max(rmax, rows[y]); } for (let x = 0; x < w; x++) { cols[x] /= h; cmax = Math.max(cmax, cols[x]); }
+  if (rmax < .08 || cmax < .08) return null;
+  const rt = rmax * .5, ct = cmax * .5;
+  let top = 0, bot = h - 1, left = 0, right = w - 1;
+  while (top < h && rows[top] < rt) top++; while (bot > top && rows[bot] < rt) bot--;
+  while (left < w && cols[left] < ct) left++; while (right > left && cols[right] < ct) right--;
+  if (bot - top < h * .05 || right - left < w * .05) return null;
+  const s = canvas.width / w, box = { l: Math.max(0, left * s), t: Math.max(0, top * s), r: Math.min(canvas.width, (right + 1) * s), b: Math.min(canvas.height, (bot + 1) * s) };
+  if ((box.r - box.l) * (box.b - box.t) > .995 * canvas.width * canvas.height) return null;
+  return box;
+}
+// Papier als (gedrehtes) Rechteck finden: Winkel + Kasten im gedrehten System, Koordinaten relativ zu canvas
+function paperRect(canvas, box) {
+  const w = 400, h = Math.round(canvas.height * w / canvas.width), c = document.createElement("canvas"); c.width = w; c.height = h;
+  const g = c.getContext("2d", { willReadFrequently: true }); g.drawImage(canvas, 0, 0, w, h);
+  const d = g.getImageData(0, 0, w, h).data, k = canvas.width / w, L = i => d[i * 4] * .3 + d[i * 4 + 1] * .59 + d[i * 4 + 2] * .11;
+  const edge = []; for (let x = 0; x < w; x++) { edge.push(L(x), L((h - 1) * w + x)); } for (let y = 0; y < h; y++) { edge.push(L(y * w), L(y * w + w - 1)); }
+  const bg = edge.filter(v => v < 200).sort((a, b) => a - b); if (bg.length < 20) return null;
+  const b0 = bg[bg.length >> 1], pts = [];
+  const x0 = Math.max(0, Math.floor(box.l / k) - 40), x1 = Math.min(w, Math.ceil(box.r / k) + 40), y0 = Math.max(0, Math.floor(box.t / k) - 40), y1 = Math.min(h, Math.ceil(box.b / k) + 40);
+  for (let y = y0; y < y1; y += 2) for (let x = x0; x < x1; x += 2) if (Math.abs(L(y * w + x) - b0) > 35) pts.push(x, y);
+  if (pts.length < 400) return null;
+  const pct = (arr, p) => arr[Math.min(arr.length - 1, Math.max(0, Math.round(p * (arr.length - 1))))];
+  let best = null;
+  for (let deg = -12; deg <= 12.001; deg += 0.2) {
+    const a = deg * Math.PI / 180, cs = Math.cos(a), sn = Math.sin(a), n = pts.length / 2, U = new Float32Array(n), V = new Float32Array(n);
+    for (let i = 0; i < n; i++) { const x = pts[2 * i], y = pts[2 * i + 1]; U[i] = x * cs + y * sn; V[i] = -x * sn + y * cs; }
+    U.sort(); V.sort();
+    const u0 = pct(U, .003), u1 = pct(U, .997), v0 = pct(V, .003), v1 = pct(V, .997), area = (u1 - u0) * (v1 - v0);
+    if (!best || area < best.area) best = { area, a, u0: (u0 - 1) * k, u1: (u1 + 2) * k, v0: (v0 - 1) * k, v1: (v1 + 2) * k };
+  }
+  return best;
+}
+// Gerade gedrehtes, exakt ausgeschnittenes Papier als JPEG (aus hochaufgelöstem Render)
+async function deskewImage(page, rect, vpScale) {
+  const hs = 300 / 72, vp = page.getViewport({ scale: hs }), src = document.createElement("canvas");
+  src.width = Math.ceil(vp.width); src.height = Math.ceil(vp.height);
+  await page.render({ canvasContext: src.getContext("2d"), viewport: vp }).promise;
+  const f = hs / vpScale, W = Math.round((rect.u1 - rect.u0) * f), H = Math.round((rect.v1 - rect.v0) * f);
+  const out = document.createElement("canvas"); out.width = W; out.height = H;
+  const g = out.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, W, H);
+  g.translate(-rect.u0 * f, -rect.v0 * f); g.rotate(-rect.a); g.drawImage(src, 0, 0);
+  const blob = await new Promise(r => out.toBlob(r, "image/jpeg", 0.9));
+  return { jpg: new Uint8Array(await blob.arrayBuffer()), w: W * 72 / 300, h: H * 72 / 300 };
+}
+function isBlank(canvas, box) {
+  const src = box ? crop(canvas, box.l, box.t, box.r - box.l, box.b - box.t) : canvas;
+  const w = 300, h = Math.round(src.height * w / src.width), c = document.createElement("canvas"); c.width = w; c.height = h;
+  const g = c.getContext("2d", { willReadFrequently: true }); g.drawImage(src, 0, 0, w, h);
+  const d = g.getImageData(0, 0, w, h).data, mx = Math.round(w * .07), my = Math.round(h * .06), vals = [];
+  for (let y = my; y < h - my; y++) for (let x = mx; x < w - mx; x++) { const i = (y * w + x) * 4; vals.push(d[i] * .3 + d[i + 1] * .59 + d[i + 2] * .11); }
+  const sorted = Float32Array.from(vals).sort(), paper = sorted[sorted.length >> 1], lim = paper - 70;
+  let dark = 0; for (const v of vals) if (v < lim) dark++;
+  return dark / vals.length < 0.001;
+}
+function isBlankOld(canvas) {
+  const w = 300, h = Math.round(canvas.height * w / canvas.width), c = document.createElement("canvas"); c.width = w; c.height = h;
+  const g = c.getContext("2d", { willReadFrequently: true }); g.drawImage(canvas, 0, 0, w, h);
+  const d = g.getImageData(0, 0, w, h).data, mx = Math.round(w * .06), my = Math.round(h * .05); let dark = 0, n = 0;
+  for (let y = my; y < h - my; y++) for (let x = mx; x < w - mx; x++) { const i = (y * w + x) * 4; n++; if (d[i] * .3 + d[i + 1] * .59 + d[i + 2] * .11 < 150) dark++; }
+  return dark / n < 0.0003;
+}
+async function codes(canvas) {
+  if (detector) { try { return (await detector.detect(canvas)).map(b => b.rawValue.trim()); } catch (e) {} }
+  if (!zx) throw new Error("Kein Barcode-Leser geladen");
+  const W = canvas.width, H = canvas.height, out = new Set();
+  const parts = [canvas, crop(canvas, W / 2, 0, W / 2, H / 3), crop(canvas, 0, 0, W / 2, H / 3), crop(canvas, 0, 0, W, H / 2), crop(canvas, 0, H / 2, W, H / 2)];
+  for (const p of parts) { const t = zx(p); if (t) out.add(t.trim()); if (out.has(SEP)) break; }
+  if (!out.size) { // gedrehte Seiten: auf den Kopf gestellt nochmal versuchen
+    const r = document.createElement("canvas"); r.width = W; r.height = H; const g = r.getContext("2d");
+    g.translate(W, H); g.rotate(Math.PI); g.drawImage(canvas, 0, 0);
+    for (const p of [r, crop(r, W / 2, 0, W / 2, H / 3), crop(r, 0, 0, W, H / 2)]) { const t = zx(p); if (t) { out.add(t.trim()); break; } }
+  }
+  return [...out];
+}
+
+// ---------- Trennen ----------
+// Zerlegt eine Scan-PDF (liegt schon in 9_Rohscans) an den Trennblättern; Ergebnis landet im Eingang
+async function splitFile(rawPath, name, fromDevice = false) {
+  const p = P(), bytes = await D.fs.readFile(rawPath);
+  const pdf = await pdfjsLib.getDocument({ data: bytes.slice() }).promise;
+  const n = pdf.numPages, docs = []; let cur = { pages: [], asn: null }, seps = 0, blanks = 0, crops = 0, straight = 0;
+  const rev = false;
+  for (let step = 1; step <= n; step++) {
+    const i = rev ? n - step + 1 : step;
+    progress((step - 1) / n);
+    const page = await pdf.getPage(i), vp = page.getViewport({ scale: SCALE });
+    const c = document.createElement("canvas"); c.width = Math.ceil(vp.width); c.height = Math.ceil(vp.height);
+    await page.render({ canvasContext: c.getContext("2d"), viewport: vp }).promise;
+    const found = await codes(c), box = fromDevice ? null : paperBox(c);
+    if (!found.length && cfg.dropBlank && isBlank(c, box)) { blanks++; continue; }
+    if (found.includes(SEP)) { seps++; if (cur.pages.length) docs.push(cur); cur = { pages: [], asn: null }; continue; }
+    for (const t of found) { const m = t.match(ASN); if (m && cur.asn == null) cur.asn = +m[1]; }
+    cur.pages.push(i - 1);
+    if (box) {
+      const rect = paperRect(c, box);
+      if (rect && Math.abs(rect.a) > 0.004) { (cur.imgs = cur.imgs || {})[i - 1] = await deskewImage(page, rect, SCALE); straight++; }
+      else { const [x1, y1] = vp.convertToPdfPoint(box.l, box.t), [x2, y2] = vp.convertToPdfPoint(box.r, box.b); (cur.crops = cur.crops || {})[i - 1] = [Math.min(x1, x2), Math.min(y1, y2), Math.abs(x2 - x1), Math.abs(y2 - y1)]; }
+      crops++;
+    }
+  }
+  if (cur.pages.length) docs.push(cur);
+  await pdf.destroy();
+  const src = await PDFLib.PDFDocument.load(bytes);
+  let seq = await nextSeq();
+  for (const d of docs) {
+    const out = await PDFLib.PDFDocument.create();
+    const copied = await out.copyPages(src, d.pages);
+    for (const [j, pg] of copied.entries()) {
+      const idx = d.pages[j], im = d.imgs?.[idx], cb = d.crops?.[idx];
+      if (im) { const img = await out.embedJpg(im.jpg); out.addPage([im.w, im.h]).drawImage(img, { x: 0, y: 0, width: im.w, height: im.h }); continue; }
+      if (cb) { pg.setMediaBox(...cb); pg.setCropBox(...cb); }
+      const rot = 0;
+      if (rot) pg.setRotation(PDFLib.degrees((pg.getRotation().angle + rot) % 360));
+      out.addPage(pg);
+    }
+    const asn = d.asn != null ? "_ASN" + String(d.asn).padStart(5, "0") : "";
+    let dst = `${p.in}/${String(seq).padStart(6, "0")}${asn}.pdf`;
+    while (await D.fs.exists(dst)) dst = `${p.in}/${String(++seq).padStart(6, "0")}${asn}.pdf`;
+    await D.fs.writeFile(dst, await out.save()); seq++;
+  }
+  log(`${name}: ${n} Seiten, ${seps} Trennblätter${blanks ? `, ${blanks} Leerseiten entfernt` : ""}${crops ? `, ${crops} Seiten zugeschnitten${straight ? ` (${straight} begradigt)` : ""}` : ""} → ${docs.length} Dokumente` + (docs.some(d => d.asn != null) ? `, ASN: ${docs.filter(d => d.asn != null).map(d => d.asn).join(", ")}` : ""));
+  if (!seps && docs.length) log(`${name}: kein Trennblatt erkannt, alles ist ein Dokument.`);
+}
+async function rawTarget(name) {
+  const p = P(); let t = p.raw + "/" + name, k = 2;
+  while (await D.fs.exists(t)) t = p.raw + "/" + name.replace(/\.pdf$/i, "") + ` (${k++}).pdf`;
+  return t;
+}
+// Eine Datei aus dem Eingang (z. B. von Hand reingelegt) an Trennblättern zerlegen
+async function splitInbox(name, fromDevice = false) {
+  setBusy(true);
+  try { const t = await rawTarget(name); await D.fs.rename(P().in + "/" + name, t); await splitFile(t, name, fromDevice); }
+  catch (e) { log("Trennen fehlgeschlagen: " + e.message, 1); }
+  progress(null); setBusy(false); await refresh(true);
+}
+
+// ---------- Vorschau ----------
+const thumbs = new Map(), skip = new Set();
+async function thumb(path) {
+  if (thumbs.has(path)) return thumbs.get(path);
+  const pdf = await pdfjsLib.getDocument({ data: (await D.fs.readFile(path)).slice() }).promise;
+  const pg = await pdf.getPage(1), vp = pg.getViewport({ scale: 0.3 });
+  const c = document.createElement("canvas"); c.width = vp.width; c.height = vp.height;
+  await pg.render({ canvasContext: c.getContext("2d"), viewport: vp }).promise;
+  const t = { url: c.toDataURL("image/jpeg", .75), pages: pdf.numPages }; await pdf.destroy();
+  thumbs.set(path, t); return t;
+}
+async function renderDocs(names) {
+  const g = $("docs"); g.replaceChildren();
+  if (!names.length) { const e = document.createElement("div"); e.className = "empty"; e.style.gridColumn = "1/-1"; e.textContent = "Eingang ist leer. Am Brother „Scan an Netzwerk → scanflow“ drücken oder PDFs/Fotos hierher ziehen."; g.append(e); return; }
+  for (const name of names) {
+    const path = P().in + "/" + name, card = document.createElement("article");
+    card.className = "doc" + (skip.has(name) ? " off" : "");
+    const pg = document.createElement("div"); pg.className = "pg"; pg.textContent = "…";
+    const b = document.createElement("b"), base = name.replace(/\.pdf$/i, ""), old = base.match(/^(\d{8})-(\d{4})\d*_(\d+)/), seqm = base.match(/^(\d{6,})/);
+    b.textContent = old ? `Dokument ${+old[3]} · ${old[1].slice(6)}.${old[1].slice(4, 6)}. ${old[2].slice(0, 2)}:${old[2].slice(2)}` : seqm ? `Dokument ${+seqm[1]}` : base;
+    const meta = document.createElement("div"); meta.className = "meta";
+    const pages = document.createElement("span"); meta.append(pages);
+    const m = name.match(/_ASN(\d+)/); if (m) { const c = document.createElement("span"); c.className = "chip"; c.textContent = "ASN " + +m[1]; meta.append(c); }
+    const row = document.createElement("div"); row.className = "row";
+    const lab = document.createElement("label"), cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = !skip.has(name);
+    cb.onchange = () => { cb.checked ? skip.delete(name) : skip.add(name); card.classList.toggle("off", !cb.checked); refresh(); };
+    lab.append(cb, document.createTextNode("senden"));
+    const op = document.createElement("button"); op.textContent = "Öffnen"; op.onclick = () => D.shell.openPath(abs(path)).catch(e => log(e.message, 1));
+    const rt = document.createElement("button"); rt.textContent = "↻ Drehen"; rt.title = "Um 90° im Uhrzeigersinn drehen"; rt.setAttribute("aria-label", "Dokument drehen");
+    rt.onclick = async () => {
+      try {
+        const doc = await PDFLib.PDFDocument.load(await D.fs.readFile(path));
+        for (const p of doc.getPages()) p.setRotation(PDFLib.degrees((p.getRotation().angle + 90) % 360));
+        await D.fs.writeFile(path, await doc.save()); thumbs.delete(path); await refresh(true);
+      } catch (e) { log("Drehen fehlgeschlagen: " + e.message, 1); }
+    };
+    const sp = document.createElement("button"); sp.textContent = "Trennen"; sp.title = "An Trennblättern zerlegen"; sp.onclick = () => splitInbox(name);
+    row.append(lab, op, rt); if (!OWN.test(name)) row.append(sp); card.append(pg, b, meta, row); g.append(card);
+    thumb(path).then(t => { const i = new Image(); i.src = t.url; i.alt = "Seite 1"; pg.replaceChildren(i); pages.textContent = t.pages + (t.pages === 1 ? " Seite" : " Seiten"); }).catch(() => { pg.textContent = "keine Vorschau"; });
+  }
+}
+let lastPre = "", autoBusy = false;
+const pendingSize = new Map(); // name -> zuletzt gesehene Dateigröße (Gerät schreibt noch, wenn sie sich ändert)
+async function cleanRaw() {
+  const p = P(), limit = Date.now() - 30 * 864e5; let n = 0;
+  for (const dir of [p.done, p.raw]) for (const f of await pdfs(dir)) {
+    const st = await D.fs.stat(dir + "/" + f).catch(() => null);
+    if (st && st.mtimeMs < limit) { await D.shell.trashItem(abs(dir + "/" + f)).then(() => n++).catch(() => {}); }
+  }
+  if (n) log(`${n} Datei(en) aus „3_Gesendet“ älter als 30 Tage in den Papierkorb gelegt`);
+}
+const SEQ = /^(\d{6,})(?:_ASN\d+)?\.pdf$/i;          // laufende Nummer: neues Format
+const OWN = /^(\d{8}-\d{6}_\d{2}|\d{6,})(_ASN\d+)?\.pdf$/i;   // von scanflow erzeugte Einzeldokumente (altes + neues Format)
+const MANUAL = () => cfg.base.replace(/\/$/, "") + "/.scanflow-manuell.json";
+async function manualList() { try { return JSON.parse(await D.fs.readFile(MANUAL(), "utf8")); } catch (e) { return []; } }
+// Nächste freie laufende Nummer: höchste bereits vergebene Nummer in Eingang/Bearbeitung/Gesendet + 1
+async function nextSeq() {
+  const p = P(); let max = 0;
+  for (const dir of [p.in, p.work, p.done]) for (const f of await pdfs(dir)) {
+    const m = SEQ.exec(f); if (m) max = Math.max(max, +m[1]);
+  }
+  return max + 1;
+}
+async function autoSplit() {
+  if (busy || autoBusy) return;
+  autoBusy = true;
+  try {
+    const manual = await manualList();
+    for (const name of await pdfs(P().in)) {
+      if (OWN.test(name) || manual.includes(name)) continue;
+      const st = await D.fs.stat(P().in + "/" + name).catch(() => null);
+      if (!st || !st.size || Date.now() - st.mtimeMs < 4000) { pendingSize.delete(name); continue; }   // Scanner schreibt noch
+      // Erst verarbeiten, wenn die Größe über zwei Abfragen gleich geblieben ist (Übertragung wirklich fertig)
+      if (pendingSize.get(name) !== st.size) { pendingSize.set(name, st.size); continue; }
+      pendingSize.delete(name);
+      log(`Neuer Scan vom Gerät: ${name}`);
+      await splitInbox(name, true);
+    }
+  } finally { autoBusy = false; }
+}
+async function refresh(force) {
+  const p = P(), a = await pdfs(p.in), sel = a.filter(x => !skip.has(x)).length;
+  $("n1").textContent = a.length; renderSent(await loadIndex());
+  $("upload").textContent = sel ? `Senden (${sel})` : "Senden";
+  $("t1").textContent = a.length ? (a.length - a.filter(x => skip.has(x)).length) + " zum Senden markiert" : "Leer – oben „Scannen“ drücken";
+  $("s1").classList.toggle("on", a.length > 0);
+  if (!busy) $("upload").disabled = !sel;
+  const key = a.join("|"); if (force || key !== lastPre) { lastPre = key; await renderDocs(a); }
+}
+
+// ---------- Paperless ----------
+function run(cmd, args) {
+  return new Promise((res, rej) => {
+    const pr = D.childProcess.spawn(cmd, args); let out = "", err = "";
+    pr.stdout.on("data", c => out += c); pr.stderr.on("data", c => err += c);
+    pr.on("error", rej); pr.on("close", code => res({ code, out, err }));
+  });
+}
+function needCfg() { if (cfg.url && cfg.token) return true; log("Erst Paperless-Adresse und Token in den Einstellungen eintragen.", 1); openSheet(); return false; }
+async function test() {
+  if (!needCfg()) return;
+  setBusy(true);
+  try {
+    const r = await run("curl", ["-sS", "-o", "/dev/null", "-w", "%{http_code}", "-m", "10", "-H", "Authorization: Token " + cfg.token, cfg.url.replace(/\/$/, "") + "/api/documents/?page_size=1"]);
+    r.out.trim() === "200" ? log("Paperless erreichbar, Token passt ✓") : log(`Paperless antwortet ${r.out.trim() || "nicht"} ${r.err.trim()}`, 1);
+  } catch (e) { log("curl nicht startbar: " + e.message, 1); }
+  setBusy(false);
+}
+async function upload() {
+  if (!needCfg()) return;
+  const p = P(), names = (await pdfs(p.in)).filter(n => !skip.has(n));
+  if (!names.length) { log("Nichts zum Senden markiert."); return; }
+  setBusy(true); let ok = 0;
+  for (const [i, name] of names.entries()) {
+    progress(i / names.length);
+    const args = ["-sS", "-m", "180", "-w", "\n%{http_code}", "-H", "Authorization: Token " + cfg.token, "-F", "document=@" + abs(p.in + "/" + name), "-F", "title=" + name.replace(/\.pdf$/i, "")];
+    const m = name.match(/_ASN(\d+)/); if (m) args.push("-F", "archive_serial_number=" + +m[1]);
+    args.push(cfg.url.replace(/\/$/, "") + "/api/documents/post_document/");
+    try {
+      const r = await run("curl", args), code = r.out.trim().split("\n").pop();
+      if (code === "200") {
+        await D.fs.rename(p.in + "/" + name, p.work + "/" + name); ok++; log("✓ " + name);
+        let task = null; try { task = JSON.parse(r.out.trim().split("\n")[0]); } catch (e) {}
+        const idx = await loadIndex(); idx[name] = { task, added: Date.now() }; await saveIndex(idx);
+      }
+      else log(`✗ ${name}: HTTP ${code || "–"} ${(r.err || r.out).trim().slice(0, 160)}`, 1);
+    } catch (e) { log(`✗ ${name}: ${e.message}`, 1); }
+  }
+  progress(null); setBusy(false);
+  log(`${ok} von ${names.length} gesendet. Fortschritt siehst du unter „In Bearbeitung“.`, ok < names.length);
+  await refresh(true);
+  if (ok) setTimeout(() => sync(true), 3000);
+}
+
+// ---------- Abgleich: Name und Tags aus Paperless zurück in den Ordner ----------
+const IDX = () => P().idx;
+async function loadIndex() { try { return JSON.parse(await D.fs.readFile(IDX(), "utf8")); } catch (e) { return {}; } }
+async function saveIndex(i) { await D.fs.writeFile(IDX(), JSON.stringify(i, null, 1), "utf8"); }
+async function api(path) {
+  const r = await run("curl", ["-s", "-m", "20", "-w", "\n%{http_code}", "-H", "Authorization: Token " + cfg.token, cfg.url.replace(/\/$/, "") + path]);
+  const lines = r.out.trimEnd().split("\n"), code = lines.pop();
+  if (code !== "200") throw new Error(`Paperless ${path.split("?")[0]}: HTTP ${code || "–"} ${(lines.join(" ") || r.err || "").trim().slice(0, 120)}`);
+  return JSON.parse(lines.join("\n"));
+}
+const safeName = t => (t || "Dokument").replace(/[\/:\\*?"<>|\u0000-\u001f]/g, "-").replace(/\s+/g, " ").trim().slice(0, 120) || "Dokument";
+function finderTags(file, tags) {
+  const esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const plist = `<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd"><plist version="1.0"><array>${tags.map(t => "<string>" + esc(t) + "</string>").join("")}</array></plist>`;
+  const sh = 'printf "%s" "$1" | plutil -convert binary1 -o - - | xxd -p | tr -d "\\n" > "$3" && xattr -wx com.apple.metadata:_kMDItemUserTags "$(cat "$3")" "$2"; rc=$?; rm -f "$3"; exit $rc';
+  return run("sh", ["-c", sh, "sh", plist, abs(file), abs(P().done + "/.tags.tmp")]);
+}
+let syncing = false;
+const STEPS = ["Hochgeladen", "Paperless liest", "KI analysiert", "Fertig"];
+async function sync(quiet) {
+  if (!cfg.url || !cfg.token) { if (!quiet) log("Erst Paperless-Daten in den Einstellungen eintragen.", 1); return; }
+  if (syncing) return;
+  syncing = true; let changed = false;
+  const idx = await loadIndex(); let tagMap = null;
+  try {
+    for (const key of Object.keys(idx)) {
+      const e = idx[key]; e.stage = e.stage || 0;
+      if (e.failed || e.stage >= 3) continue;
+      try {
+        if (!e.doc) {
+          if (!e.task) continue;
+          const tr = await api("/api/tasks/?task_id=" + encodeURIComponent(e.task)), t = Array.isArray(tr) ? tr[0] : (tr.results || [])[0];
+          const stt = String(t?.status || "").toUpperCase();
+          let rid = t?.related_document ?? t?.related_document_id ?? null;
+          if (!rid && stt === "SUCCESS") rid = (String(t?.result || "").match(/id\s*#?(\d+)/i) || [])[1] || null;
+          if (!rid && stt === "SUCCESS") {
+            const res = await api("/api/documents/?page_size=5&original_filename__iexact=" + encodeURIComponent(key)).catch(() => null);
+            rid = res?.results?.find(d => (d.original_file_name || "").toLowerCase() === key.toLowerCase())?.id || null;
+          }
+          if (stt === "FAILURE" || (stt === "SUCCESS" && !rid)) { e.failed = (t?.result || "Paperless hat abgelehnt").slice(0, 160); log(`${key}: ${e.failed}`, 1); changed = true; continue; }
+          if (stt === "SUCCESS") { e.doc = +rid; e.stage = 2; changed = true; }
+          else { const st = stt === "STARTED" ? 1 : 0; if (st !== e.stage) { e.stage = st; changed = true; } continue; }
+        }
+        const doc = await api(`/api/documents/${e.doc}/`), stem = key.replace(/\.pdf$/i, "");
+        if (doc.title && doc.title !== stem) {
+          tagMap = tagMap || Object.fromEntries((await api("/api/tags/?page_size=1000")).results.map(t => [t.id, t.name]));
+          const tags = (doc.tags || []).map(i => tagMap[i]).filter(Boolean), p = P();
+          const nice = safeName(doc.title); let dst = p.done + "/" + nice + ".pdf", n = 2; while (await D.fs.exists(dst)) dst = p.done + "/" + nice + ` (${n++}).pdf`;
+          if (await D.fs.exists(p.work + "/" + key)) await D.fs.rename(p.work + "/" + key, dst);
+          delete idx[key]; changed = true;
+          log(`✓ fertig: ${doc.title}${tags.length ? "  [" + tags.join(", ") + "]" : ""}`);
+        } else if (e.stage !== 2) { e.stage = 2; changed = true; }
+      } catch (er) { if (!quiet) log(`${key}: ${er.message}`, 1); }
+    }
+  } finally {
+    if (changed) await saveIndex(idx).catch(er => log("Status nicht speicherbar: " + er.message, 1));
+    syncing = false; renderSent(idx);
+  }
+}
+function renderSent(idx) {
+  const list = $("sent"), keys = Object.keys(idx).sort((a, b) => (idx[b].added || 0) - (idx[a].added || 0));
+  $("sentHead").hidden = !keys.length; list.replaceChildren();
+  const errN = keys.filter(k => idx[k].failed).length;
+  $("n3").textContent = keys.length;
+  $("t3").textContent = keys.length ? `${keys.length - errN} laufen${errN ? ` · ${errN} mit Fehler` : ""}` : "Nichts in Arbeit";
+  $("s3").classList.toggle("on", keys.length > 0);
+  for (const k of keys) {
+    const e = idx[k], st = e.stage || 0, row = document.createElement("div"); row.className = "srow" + (e.failed ? " err" : "");
+    const t = document.createElement("b"); t.textContent = e.title || k.replace(/\.pdf$/i, "");
+    const steps = document.createElement("div"); steps.className = "steps";
+    STEPS.forEach((_, i) => { const s = document.createElement("i"); if (e.failed) s.className = "bad"; else if (i < st || st === 3) s.className = "on"; else if (i === st) s.className = "now"; steps.append(s); });
+    const lab = document.createElement("div"); lab.className = "slab";
+    const a = document.createElement("span"); a.textContent = e.failed ? "Fehler: " + e.failed : st >= 3 ? "Fertig" + (e.tags?.length ? " · " + e.tags.join(", ") : "") : STEPS[st] + " …";
+    const b = document.createElement("span"); b.textContent = e.title ? k : ""; lab.append(a, b);
+    row.append(t, steps, lab); list.append(row);
+  }
+}
+
+
+// ---------- Scanner finden (Bonjour) und scannen (eSCL/AirScan) ----------
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+function runFor(cmd, args, ms) {
+  // dns-sd puffert seine Ausgabe in einer Pipe; im Pseudo-Terminal kommt sie zeilenweise
+  return new Promise(res => {
+    let out = "", done = false, p;
+    const fin = () => { if (!done) { done = true; res(out.replace(/\r/g, "")); } };
+    try { p = D.pty.spawn(cmd, args, { cols: 400, rows: 60 }); p.onData(d => out += d); p.onExit(fin); p.onError(fin); }
+    catch (e) { fin(); return; }
+    setTimeout(() => { Promise.resolve(p.kill()).catch(() => {}); setTimeout(fin, 300); }, ms);
+  });
+}
+async function findDevices() {
+  const n = $("fNaps"); n.textContent = "Suche Scanner im Netzwerk …"; n.className = "hintline"; $("fFind").disabled = true;
+  const list = [], raw = [];
+  try {
+    for (const type of ["_uscan._tcp", "_uscans._tcp"]) {
+      const names = new Set(), out = await runFor("dns-sd", ["-B", type, "local."], 3000); raw.push(type + ": " + out.trim().split("\n").slice(-3).join(" | "));
+      for (const line of out.split("\n")) { const m = line.match(/\sAdd\s+\S+\s+\S+\s+\S+\s+_uscans?\._tcp\.\s+(.+)$/); if (m) names.add(m[1].trim()); }
+      for (const name of names) {
+        const r = await runFor("dns-sd", ["-L", name, type, "local."], 2000);
+        const at = r.match(/reached at\s+(\S+?)\.?:(\d+)/), rs = (r.match(/\brs=([^\s"]+)/) || [])[1] || "eSCL";
+        if (!at) continue;
+        const https = type === "_uscans._tcp", host = at[1].replace(/\.$/, "");
+        list.push({ name: name.replace(/\\032/g, " ") + (https ? " (sicher)" : ""), url: `${https ? "https" : "http"}://${host}:${at[2]}/${rs.replace(/^\/|\/$/g, "")}` });
+      }
+    }
+    list.sort((a, b) => a.url.startsWith("https") - b.url.startsWith("https"));
+    setDevOptions(list, list.find(d => d.url === cfg.scanUrl)?.url || list[0]?.url);
+    n.textContent = list.length ? `${list.length} Scanner gefunden` : "Kein Scanner gefunden. Ist er an und im selben WLAN? Sonst IP von Hand eintragen.";
+    n.className = "hintline" + (list.length ? "" : " err");
+    if (!list.length) log("Scanner-Suche ohne Treffer. Rohausgabe: " + (raw.join(" ‖ ").slice(0, 300) || "leer"), 1);
+  } catch (e) { n.textContent = "Suche fehlgeschlagen: " + e.message; n.className = "hintline err"; }
+  $("fFind").disabled = false;
+}
+const REGION = { a4: [2480, 3508], letter: [2550, 3300], legal: [2550, 4200] };
+function settingsXml(mode) {
+  const withRegion = mode === "region";
+  const [w, hh] = REGION[cfg.pagesize] || REGION.a4, src = cfg.source === "glass" ? "Platen" : "Feeder";
+  const color = { gray: "Grayscale8", color: "RGB24", bw: "BlackAndWhite1" }[cfg.bitdepth] || "Grayscale8";
+  return `<?xml version="1.0" encoding="UTF-8"?><scan:ScanSettings xmlns:scan="http://schemas.hp.com/imaging/escl/2011/05/03" xmlns:pwg="http://www.pwg.org/schemas/2010/12/sm"><pwg:Version>2.63</pwg:Version><scan:Intent>Document</scan:Intent>${mode === "auto" ? "<scan:AutoCrop>true</scan:AutoCrop>" : ""}${withRegion ? `<pwg:ScanRegions><pwg:ScanRegion><pwg:Height>${hh}</pwg:Height><pwg:Width>${w}</pwg:Width><pwg:XOffset>0</pwg:XOffset><pwg:YOffset>0</pwg:YOffset><pwg:ContentRegionUnits>escl:ThreeHundredthsOfInches</pwg:ContentRegionUnits></pwg:ScanRegion></pwg:ScanRegions>` : ""}<pwg:InputSource>${src}</pwg:InputSource>${src === "Feeder" ? `<scan:Duplex>${cfg.source === "duplex"}</scan:Duplex>` : ""}<pwg:DocumentFormat>application/pdf</pwg:DocumentFormat><scan:DocumentFormatExt>application/pdf</scan:DocumentFormatExt><scan:ColorMode>${color}</scan:ColorMode><scan:XResolution>${cfg.dpi}</scan:XResolution><scan:YResolution>${cfg.dpi}</scan:YResolution></scan:ScanSettings>`;
+}
+function scanBases() {
+  const b = [];
+  if (cfg.scanUrl) b.push(cfg.scanUrl.replace(/\/$/, ""));
+  if (cfg.ip) b.push(`http://${cfg.ip}/eSCL`, `https://${cfg.ip}/eSCL`);
+  return [...new Set(b)];
+}
+const curlK = u => u.startsWith("https") ? ["-k"] : [];
+async function scan() {
+  const bases = scanBases();
+  if (!bases.length) { log("Erst in den Einstellungen einen Scanner suchen oder eine IP eintragen.", 1); openSheet(); return; }
+  setBusy(true); progress(0.02);
+  const tmp = cfg.base.replace(/\/$/, "") + "/.scanflow-tmp", parts = []; let ok = false, rawPath = null, scanName = "";
+  try {
+    let job = null, base = null, last = "", reached = false;
+    for (const b of bases) {
+      const st = await run("curl", [...curlK(b), "-s", "-m", "6", b + "/ScannerStatus"]);
+      if (!/ScannerStatus/.test(st.out)) { last = `${b}: keine Antwort`; continue; }
+      reached = true;
+      if (/ScannerAdfEmpty/.test(st.out) && cfg.source !== "glass") throw new Error("Einzug ist leer. Papier einlegen und nochmal drücken.");
+      if (/<pwg:State>\s*Processing/.test(st.out)) throw new Error("Scanner ist gerade beschäftigt.");
+      for (const mode of cfg.pagesize === "auto" ? ["auto", "plain"] : ["region", "plain"]) {
+        const r = await run("curl", [...curlK(b), "-s", "-m", "30", "-D", "-", "-o", "/dev/null", "-X", "POST", "-H", "Content-Type: text/xml", "--data-binary", settingsXml(mode), b + "/ScanJobs"]);
+        const loc = (r.out.match(/^location:\s*(\S+)/im) || [])[1];
+        if (loc) { const o = new URL(b); job = (loc.startsWith("http") ? loc : o.origin + (loc.startsWith("/") ? "" : "/") + loc).replace(/\/$/, ""); base = b; break; }
+        last = `${b}: ${(r.out.split("\n")[0] || r.err || "keine Antwort").trim()}`;
+      }
+      if (job) break;
+    }
+    if (!job) throw new Error(reached ? "Scanner hat den Auftrag abgelehnt (" + last + ")" : "Scanner nicht erreichbar. Ist er an und im WLAN? (" + last + ")");
+    log(`Scan läuft (${cfg.source === "duplex" ? "beidseitig" : cfg.source === "feeder" ? "einseitig" : "Glas"}, ${cfg.dpi} dpi) …`);
+    await D.fs.mkdir(tmp, { recursive: true });
+    let waits = 0;
+    for (;;) {
+      const f = `${tmp}/teil${String(parts.length).padStart(3, "0")}`;
+      const r = await run("curl", [...curlK(job), "-s", "-m", "180", "-o", abs(f), "-w", "%{http_code}", job + "/NextDocument"]);
+      const code = r.out.trim();
+      if (code !== "200") await D.fs.rm(f).catch(() => {});
+      if (code === "200") { parts.push(f); waits = 0; progress(Math.min(.9, .05 + parts.length * .02)); $("t1").textContent = parts.length + " Teil(e) empfangen …"; continue; }
+      if (code === "404" || code === "410") break;
+      if ((code === "503" || code === "000") && waits++ < 60) { await sleep(1000); continue; }
+      throw new Error("Scanner antwortet beim Abholen mit " + (code || "nichts"));
+    }
+    if (!parts.length) throw new Error("Keine Seiten empfangen. Lag Papier im Einzug?");
+    const out = await PDFLib.PDFDocument.create();
+    for (const f of parts) {
+      const b = await D.fs.readFile(f);
+      if (b[0] === 0x25 && b[1] === 0x50 && b[2] === 0x44 && b[3] === 0x46) {
+        const src = await PDFLib.PDFDocument.load(b);
+        (await out.copyPages(src, src.getPageIndices())).forEach(p => out.addPage(p));
+      } else if (b[0] === 0xff && b[1] === 0xd8) {
+        const img = await out.embedJpg(b), w = img.width * 72 / cfg.dpi, hh = img.height * 72 / cfg.dpi;
+        out.addPage([w, hh]).drawImage(img, { x: 0, y: 0, width: w, height: hh });
+      } else throw new Error("Unbekanntes Format vom Scanner");
+    }
+    const now = new Date(), z = x => String(x).padStart(2, "0");
+    const name = `scan_${now.getFullYear()}${z(now.getMonth() + 1)}${z(now.getDate())}-${z(now.getHours())}${z(now.getMinutes())}${z(now.getSeconds())}.pdf`;
+    const rot = 0;
+    if (rot) for (const pg of out.getPages()) pg.setRotation(PDFLib.degrees((pg.getRotation().angle + rot) % 360));
+    rawPath = await rawTarget(name); await D.fs.writeFile(rawPath, await out.save());
+    log(`Scan fertig: ${out.getPageCount()} Seiten`); ok = true;
+  } catch (e) { log(e.message, 1); }
+  for (const f of parts) await D.fs.rm(f).catch(() => {});
+  if (ok) { try { await splitFile(rawPath, "Scan"); } catch (e) { log("Trennen fehlgeschlagen: " + e.message, 1); } }
+  progress(null); setBusy(false); await refresh(true);
+}
+
+// ---------- Dateien reinziehen ----------
+async function importFiles(files) {
+  const p = P(); let n = 0;
+  for (const f of files) {
+    try {
+      const buf = new Uint8Array(await f.arrayBuffer()), base = (f.name || "Datei").replace(/\.[^.]+$/, "").replace(/[\/:\\*?"<>|]/g, "-");
+      let bytes = null;
+      if (/\.pdf$/i.test(f.name) || f.type === "application/pdf") bytes = buf;
+      else if (/^image\/(jpeg|png)$/.test(f.type) || /\.(jpe?g|png)$/i.test(f.name)) {
+        const doc = await PDFLib.PDFDocument.create(), img = /png/i.test(f.type || f.name) ? await doc.embedPng(buf) : await doc.embedJpg(buf);
+        const s = Math.min(1, 595 / img.width, 842 / img.height), w = img.width * s, hh = img.height * s;
+        doc.addPage([w, hh]).drawImage(img, { x: 0, y: 0, width: w, height: hh }); bytes = await doc.save();
+      } else { log(`${f.name}: nur PDF, JPG oder PNG möglich`, 1); continue; }
+      let dst = `${p.in}/${base}.pdf`, k = 2; while (await D.fs.exists(dst)) dst = `${p.in}/${base} (${k++}).pdf`;
+      await D.fs.writeFile(dst, bytes); n++;
+      const list = await manualList(); list.push(dst.split("/").pop()); await D.fs.writeFile(MANUAL(), JSON.stringify(list.slice(-500)), "utf8");
+    } catch (e) { log(`${f.name}: ${e.message}`, 1); }
+  }
+  if (n) { log(`${n} Datei(en) in den Eingang gelegt`); await refresh(true); }
+}
+{
+  const zone = document.body; let depth = 0;
+  zone.addEventListener("dragenter", e => { e.preventDefault(); depth++; document.querySelector(".scrollarea")?.classList.add("drop"); });
+  zone.addEventListener("dragover", e => e.preventDefault());
+  zone.addEventListener("dragleave", () => { if (--depth <= 0) { depth = 0; document.querySelector(".scrollarea")?.classList.remove("drop"); } });
+  zone.addEventListener("drop", e => { e.preventDefault(); depth = 0; document.querySelector(".scrollarea")?.classList.remove("drop"); if (D?.fs && e.dataTransfer?.files?.length) importFiles([...e.dataTransfer.files]); });
+}
+
+// ---------- Einstellungen ----------
+function closeSheet() { $("sheet").classList.remove("open"); document.body.classList.remove("modal"); }
+document.addEventListener("keydown", e => { if (e.key === "Escape" && $("sheet").classList.contains("open")) closeSheet(); });
+$("sheet").addEventListener("mousedown", e => { if (e.target === $("sheet")) closeSheet(); });
+let found = [];
+function setDevOptions(list, selUrl) {
+  const s = $("fDev"); s.replaceChildren(); found = list;
+  const items = list.length ? list : (cfg.scanUrl ? [{ name: cfg.device || cfg.scanUrl, url: cfg.scanUrl }] : []);
+  const none = document.createElement("option"); none.value = ""; none.textContent = items.length ? "– keins (IP unten nutzen) –" : "– erst suchen –"; s.append(none);
+  for (const d of items) { const o = document.createElement("option"); o.value = d.url; o.textContent = d.name; o.dataset.name = d.name; s.append(o); }
+  s.value = selUrl && items.some(d => d.url === selUrl) ? selUrl : "";
+}
+function openSheet() { document.body.classList.add("modal");
+  setDevOptions([], cfg.scanUrl); $("fIp").value = cfg.ip || ""; $("fSrc").value = cfg.source; $("fDpi").value = cfg.dpi; $("fBit").value = cfg.bitdepth; $("fSize").value = cfg.pagesize; $("fBlank").checked = !!cfg.dropBlank;
+  $("fUrl").value = cfg.url; $("fTok").value = cfg.token; $("fBase").value = cfg.base; $("sheet").classList.add("open"); $("fUrl").focus(); }
+$("fCancel").onclick = closeSheet;
+$("fFind").onclick = findDevices;
+$("fTest").onclick = async () => { cfg.url = $("fUrl").value.trim() || cfg.url; cfg.token = $("fTok").value.trim() || cfg.token; await test(); };
+$("copyLog").onclick = async e => { e.preventDefault(); e.stopPropagation(); try { await navigator.clipboard.writeText($("log").innerText); $("copyLog").textContent = "Kopiert ✓"; } catch (er) { $("copyLog").textContent = "Geht nicht"; } setTimeout(() => $("copyLog").textContent = "Kopieren", 1500); };
+$("form").onsubmit = async e => {
+  e.preventDefault();
+  cfg = { url: $("fUrl").value.trim(), token: $("fTok").value.trim(), base: $("fBase").value.trim() || "~/Scans", device: $("fDev").selectedOptions[0]?.dataset.name || "", scanUrl: $("fDev").value, ip: $("fIp").value.trim().replace(/^https?:\/\//, "").replace(/\/.*$/, ""), source: $("fSrc").value, dpi: $("fDpi").value, bitdepth: $("fBit").value, pagesize: $("fSize").value, dropBlank: $("fBlank").checked };
+  try { await saveCfg(); await ensureDirs(); log("Einstellungen gespeichert."); } catch (er) { log("Speichern fehlgeschlagen: " + er.message, 1); }
+  closeSheet(); refresh(true);
+};
+$("cfg").onclick = openSheet; $("test").onclick = test; $("scan").onclick = scan; $("sync").onclick = () => sync(false); $("upload").onclick = upload;
+for (const [b, k] of [["open1", "in"], ["open3", "work"], ["openDone", "done"], ["openPl", "pl"]]) $(b).onclick = () => D.shell.openPath(abs(P()[k])).catch(e => log(e.message, 1));
+
+// ---------- Start ----------
+async function startApp() {
+  D.Menu?.setApplicationMenu([{ role: "editMenu" }]).catch(() => {});
+  await D.window.setOptions({ titleBarStyle: "hidden", trafficLightPosition: { x: 12, y: 9 }, dragHeight: 30, width: 960, height: 680, minWidth: 520, minHeight: 460 }).catch(() => {});
+  $("gate").style.display = "none"; $("app").hidden = false;
+  try { home = await D.os.homedir(); } catch (e) {
+    $("app").hidden = true; $("gate").style.display = "block";
+    $("gatemsg").textContent = "scanflow braucht Zugriff auf deine Dateien (Vollzugriff). Erlaube ihn im Dialog oder in den Berechtigungen der App.";
+    return;
+  }
+  if (!window.pdfjsLib || !window.PDFLib) log("PDF-Bibliotheken nicht geladen (Ordner vendor fehlt?).", 1);
+  await initDetector(); await loadCfg(); await ensureDirs().catch(e => log(e.message, 1));
+  log(`Bereit. Barcode-Leser: ${detector ? "macOS" : "ZXing"}. Scanner-Ziel: ${abs(P().in)}`);
+  if (!cfg.url || !cfg.token) log("Noch keine Paperless-Daten. Trennen geht trotzdem schon.");
+  await refresh(true);
+  setInterval(() => { if (!busy) { autoSplit(); if (document.visibilityState === "visible") refresh(); } }, 4000);
+  let tick = 0;
+  setInterval(async () => { tick++; if (busy) return; const idx = await loadIndex(); const pending = Object.values(idx).some(e => !e.failed && (e.stage || 0) < 3); if (pending || tick % 6 === 0) sync(true); }, 10000);
+  setTimeout(() => sync(true), 3000);
+  cleanRaw(); setInterval(cleanRaw, 3600e3);
+}
+(async () => {
+  D = window.desktop;
+  if (!D?.fs) { $("gate").style.display = "block"; $("gatemsg").textContent = "Desktop-Schnittstelle fehlt. Bitte die App über Electron starten."; return; }
+  D.app.dock.setIcon(drawIcon()).catch(() => {});
+  startApp();
+})();
+}
+</script>
+</body>
+</html>
