@@ -3,6 +3,7 @@
 Teilt Scans an PATCH-T-Trennblättern, erkennt ASN-Etiketten und schickt die Dokumente auf Knopfdruck an Paperless-ngx.
 Eigenständige Mac-App (Electron), läuft komplett lokal, ohne Cloud und ohne CDN.
 <img width="948" height="672" alt="grafik" src="https://github.com/user-attachments/assets/9b4137f0-6689-4b11-9d93-d5500fcf5f57" />
+<img width="978" height="540" alt="grafik" src="https://github.com/user-attachments/assets/1fa8b4e6-57e0-4c67-afd6-7693c169d8a5" />
 
 <img width="492" height="480" alt="grafik" src="https://github.com/user-attachments/assets/32885d52-7284-491f-8be6-56468ec34b99" />
 
