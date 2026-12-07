@@ -78,6 +78,10 @@ Es gibt zwei Wege, Papier einzuscannen:
 ### Die KI-Automatisierung (n8n + Ollama)
 Der Workflow [`extras/paperless-n8n-v4.json`](extras/paperless-n8n-v4.json) wird von Paperless per Webhook ausgelöst, sobald ein Dokument fertig verarbeitet ist.
 
+<p align="center">
+  <img width="900" alt="n8n-Workflow in der Editor-Ansicht: Webhook, Kontext laden, LLM-Chain mit Ollama, Validierung, Update in Paperless" src="https://github.com/user-attachments/assets/ffd16b6b-1ba8-4a89-b77a-be596ed6f668" />
+</p>
+
 ```mermaid
 flowchart LR
     WH["Webhook<br/>(Paperless)"] --> CTX["Kontext laden:<br/>Dokument, Tags,<br/>Typen, Korrespondenten"]
@@ -146,9 +150,6 @@ Die App ist nur lokal signiert (kein Apple-Entwicklerkonto). Meldet macOS beim e
 ```bash
 xattr -cr /Applications/scanflow.app
 ```
-##N8n 
-
-<img width="1289" height="303" alt="grafik" src="https://github.com/user-attachments/assets/ffd16b6b-1ba8-4a89-b77a-be596ed6f668" />
 
 **Einrichtung:**
 1. In scanflow unter *Einstellungen* die Paperless-Adresse und den API-Token eintragen (Paperless → Profil → API-Token).
