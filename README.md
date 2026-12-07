@@ -7,6 +7,40 @@ Eigenständige Mac-App (Electron), läuft komplett lokal, ohne Cloud und ohne CD
 
 <img width="492" height="480" alt="grafik" src="https://github.com/user-attachments/assets/32885d52-7284-491f-8be6-56468ec34b99" />
 
+## Was macht scanflow?
+
+Vom Papierstapel zum fertig abgelegten Dokument in Paperless-ngx, ohne Handarbeit dazwischen.
+
+```mermaid
+flowchart TD
+    A["📄 Papierstapel<br/>mit PATCH-T-Trennblättern<br/>und ASN-Etiketten"] --> B["🖨️ Scanner (Brother)<br/>scannt alles als eine PDF"]
+    B --> C[("1_Eingang")]
+
+    subgraph APP ["🖥️ scanflow (Mac-App, komplett lokal)"]
+        direction TB
+        C --> D["Seiten lesen<br/>pdf.js + ZXing"]
+        D --> E{"Trennblatt<br/>gefunden?"}
+        E -- ja --> F["Neues Dokument beginnen"]
+        E -- nein --> G["Seite zum aktuellen<br/>Dokument hinzufügen"]
+        G --> H{"ASN-Etikett<br/>erkannt?"}
+        H -- ja --> I["ASN-Nummer merken"]
+        H -- nein --> J["Leerseiten entfernen,<br/>zuschneiden, begradigen"]
+        I --> J
+        F --> J
+        J --> K["Einzel-PDFs speichern<br/>000123_ASN00042.pdf"]
+        K --> L["Vorschau in der App<br/>prüfen und senden"]
+    end
+
+    L -- "Knopfdruck" --> M[("2_In Bearbeitung")]
+    M -- "curl · REST-API" --> N["📚 Paperless-ngx"]
+    N --> O["⚙️ n8n + Ollama (optional)<br/>Titel, Typ, Korrespondent,<br/>Tags per lokaler KI"]
+    O --> P["✅ Fertiges Dokument<br/>in Paperless-ngx"]
+    P -- "Status-Abgleich alle 10 s" --> Q[("3_Gesendet<br/>30 Tage, dann Papierkorb")]
+    B -. "Originalscan" .-> R[("3_Gesendet/Rohscans")]
+```
+
+**Kurz gesagt:** Trennblatt = neues Dokument. ASN-Etikett = feste Archivnummer in Paperless. Alles läuft lokal, nichts geht in eine Cloud.
+
 ## Einmalig einrichten
 
 ```bash
