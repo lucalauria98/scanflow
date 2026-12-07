@@ -28,3 +28,6 @@ modelle/
 *.pem
 *.p12
 *.key
+
+# Lokal, nicht veröffentlichen
+INTERVIEW.md

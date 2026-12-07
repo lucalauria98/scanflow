@@ -16,16 +16,16 @@ scanflow ist eine Mac-App (Electron), die Scans von einem Netzwerk-Scanner holt,
 
 Ich wollte meine Papierpost ohne Handarbeit digital ablegen, und zwar ohne die Dokumente einem Cloud-Dienst anzuvertrauen. Daraus ist eine durchgehende Pipeline geworden: **Hardware (Scanner) → Desktop-App → Dokumentenmanagement → lokales LLM → zurück ins Archiv.**
 
-Das Projekt zeigt, was ich im Alltag mache:
+Das Projekt belegt:
 
-- **KI produktiv einbinden**, nicht nur ausprobieren: Das LLM ist Teil eines Workflows mit Validierung, Fallbacks und Statusanzeige.
-- **Full-Stack von Gerät bis UI**: Scanner-Protokoll, Dateiverarbeitung, Desktop-Oberfläche, REST-Integration und Automatisierung.
-- **Privacy by Design**: Alles läuft lokal. Vendor-Bibliotheken liegen im Repo, es gibt keine CDN-Abhängigkeit.
-- **Pragmatische Technikwahl**: Eine einzige HTML-Datei ohne Framework und ohne Build-Schritt für den Renderer. Das hält die App klein, schnell und wartbar.
+- **KI produktiv einbinden:** Das LLM ist Teil eines Workflows mit Validierung, Fallback und Statusanzeige (`extras/paperless-n8n-v4.json`, `sync()` in `app/index.html`).
+- **Full-Stack von Gerät bis UI:** eSCL-Scan, Bonjour-Suche, PDF-Verarbeitung und Oberfläche (`scan()`, `findDevices()`, `splitFile()` in `app/index.html`).
+- **Privacy by Design:** Alles läuft lokal, die Bibliotheken liegen in `app/vendor/`, es gibt keine CDN-Abhängigkeit.
+- **Pragmatische Technikwahl:** Eine HTML-Datei ohne Framework und ohne Build-Schritt für den Renderer. Der Zugriff auf Dateien und Prozesse läuft nur über die schmale Brücke in `preload.js`.
 
 ---
 
-## Pipeline im Überblick
+## Architektur im Überblick
 
 ```mermaid
 flowchart TD
@@ -76,7 +76,7 @@ Es gibt zwei Wege, Papier einzuscannen:
 - **Sicherheitsmodell von Electron**: `contextIsolation` an, kein `nodeIntegration`, IPC nur über eine schmale `window.desktop`-Brücke.
 
 ### Die KI-Automatisierung (n8n + Ollama)
-Der Workflow [`extras/paperless-n8n-v4.json`](extras/paperless-n8n-v4.json) wird von Paperless per Webhook ausgelöst, sobald ein Dokument fertig verarbeitet ist.
+Der Workflow [`extras/paperless-n8n-v4.json`](extras/paperless-n8n-v4.json) startet über einen Webhook, den Paperless nach dem Import eines Dokuments aufruft (Trigger in Paperless: offen, nicht im Repo dokumentiert).
 
 <p align="center">
   <img width="900" alt="n8n-Workflow in der Editor-Ansicht: Webhook, Kontext laden, LLM-Chain mit Ollama, Validierung, Update in Paperless" src="https://github.com/user-attachments/assets/ffd16b6b-1ba8-4a89-b77a-be596ed6f668" />
@@ -100,6 +100,23 @@ Was dabei zählt:
 - **Halluzinationsschutz**: Tags und Dokumenttypen werden gegen die echten Listen aus Paperless abgeglichen. Erfundene Tags werden verworfen. Das Datum wird auf Format und Plausibilität (Zeitraum, nicht in der Zukunft) geprüft.
 - **Menschlicher Fallback**: Ist das Modell unsicher (kein Typ, neuer Absender), bekommt das Dokument den Tag **„Prüfen“**. So landet nichts falsch und unbemerkt im Archiv.
 - **Einheitliche Benennung**: Der Titel folgt dem Schema `JJJJ-MM-TT Absender - Dokumentart`, identisch zum Dateinamen im Ordner `3_Gesendet`.
+
+---
+
+## Grenzen & Status
+
+**Funktioniert:** Scannen per eSCL, Trennen an Trennblättern, Leerseiten entfernen, Senden an Paperless-ngx, Status-Abgleich, Klassifizierung per n8n und Ollama im täglichen Einsatz bei mir.
+
+**Grenzen:**
+- Nur macOS (nutzt `dns-sd`, `xattr`, `plutil`). Gebaut und getestet auf Apple Silicon.
+- Scanner-Anbindung nur mit dem Brother ADS-4700W getestet. Andere eSCL-Geräte sind ungetestet.
+- Keine automatisierten Tests.
+- Die App ist nicht notarisiert (ad-hoc signiert). Beim ersten Start braucht macOS eine manuelle Freigabe.
+- Der API-Token liegt im Klartext in `~/.config/scanflow/config.json`.
+- Ein Dokument bleibt in „In Bearbeitung“, wenn die KI es nie umbenennt. Ein Timeout dafür fehlt.
+- Der n8n-Workflow muss von Hand importiert und konfiguriert werden.
+
+**Geplant:** offen
 
 ---
 
@@ -135,6 +152,8 @@ Was dabei zählt:
 
 ## Installation
 
+> `npm start` und `npm run dist` sind getestet. Die Schritte zum n8n-Import (3.) sind aus dem Workflow-Export abgeleitet und ungetestet.
+
 **Voraussetzungen:** macOS, Node.js (`brew install node`), eine laufende Paperless-ngx-Instanz. Für die KI-Klassifizierung zusätzlich n8n und Ollama mit `gemma3:12b`.
 
 ```bash
@@ -154,7 +173,7 @@ xattr -cr /Applications/scanflow.app
 **Einrichtung:**
 1. In scanflow unter *Einstellungen* die Paperless-Adresse und den API-Token eintragen (Paperless → Profil → API-Token).
 2. Scanner suchen lassen oder IP eintragen, *Verbindung testen*.
-3. `extras/paperless-n8n-v4.json` in n8n importieren, in den Credential-Knoten die eigenen Zugangsdaten setzen, die Paperless-Adresse in den HTTP-Knoten anpassen und den Webhook in Paperless als Workflow-Auslöser eintragen.
+3. `extras/paperless-n8n-v4.json` in n8n importieren, in den Credential-Knoten die eigenen Zugangsdaten setzen, den Platzhalter `PAPERLESS_HOST` in den HTTP-Knoten durch die eigene Paperless-Adresse ersetzen und den Webhook in Paperless als Workflow-Auslöser eintragen.
 
 ## Ordner
 
@@ -174,8 +193,8 @@ Einstellungen: `~/.config/scanflow/config.json` · Protokoll: `~/Scans/scanflow.
 
 Ich baue KI-Anwendungen, die im Alltag laufen: von der Anbindung an Hardware und APIs über die Oberfläche bis zum Prompt-Design und zur Absicherung der Modellausgabe. scanflow ist eines dieser Projekte. Ich freue mich über Austausch zu KI-Entwicklung und Full-Stack-Rollen.
 
-[GitHub: @lucalauria98](https://github.com/lucalauria98)
+[GitHub: @lucalauria98](https://github.com/lucalauria98) · [Portfolio: lucalauria98.github.io](https://lucalauria98.github.io)
 
 ## Lizenz
 
-MIT
+MIT, siehe [LICENSE](LICENSE).

@@ -42,7 +42,7 @@
     },
     {
       "parameters": {
-        "url": "http://100.127.252.110:8000/api/tags/?page_size=1000",
+        "url": "http://PAPERLESS_HOST:8000/api/tags/?page_size=1000",
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth",
         "options": {}
@@ -64,7 +64,7 @@
     },
     {
       "parameters": {
-        "url": "=http://100.127.252.110:8000/api/documents/{{ $json.doc_id }}/",
+        "url": "=http://PAPERLESS_HOST:8000/api/documents/{{ $json.doc_id }}/",
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth",
         "options": {}
@@ -99,7 +99,7 @@
     },
     {
       "parameters": {
-        "url": "http://100.127.252.110:8000/api/document_types/?page_size=1000",
+        "url": "http://PAPERLESS_HOST:8000/api/document_types/?page_size=1000",
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth",
         "options": {}
@@ -121,7 +121,7 @@
     },
     {
       "parameters": {
-        "url": "http://100.127.252.110:8000/api/correspondents/?page_size=1000",
+        "url": "http://PAPERLESS_HOST:8000/api/correspondents/?page_size=1000",
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth",
         "options": {}
@@ -236,7 +236,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "http://100.127.252.110:8000/api/correspondents/",
+        "url": "http://PAPERLESS_HOST:8000/api/correspondents/",
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
@@ -275,7 +275,7 @@
     {
       "parameters": {
         "method": "PATCH",
-        "url": "=http://100.127.252.110:8000/api/documents/{{ $json.doc_id }}/",
+        "url": "=http://PAPERLESS_HOST:8000/api/documents/{{ $json.doc_id }}/",
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
