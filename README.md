@@ -191,9 +191,9 @@ Einstellungen: `~/.config/scanflow/config.json` · Protokoll: `~/Scans/scanflow.
 
 ## Über mich
 
-Ich baue KI-Anwendungen, die im Alltag laufen: von der Anbindung an Hardware und APIs über die Oberfläche bis zum Prompt-Design und zur Absicherung der Modellausgabe. scanflow ist eines dieser Projekte. Ich freue mich über Austausch zu KI-Entwicklung und Full-Stack-Rollen.
+Ich bin Luca Lauria, Elektroingenieur (B.Sc., TH Köln). Ich baue KI-Anwendungen für Probleme aus meinem Alltag, meist lokal mit Ollama, damit die Daten auf eigener Hardware bleiben.
 
-[GitHub: @lucalauria98](https://github.com/lucalauria98) · [Portfolio: lucalauria98.github.io](https://lucalauria98.github.io)
+Mehr Projekte: [GitHub](https://github.com/lucalauria98) · [Portfolio](https://lucalauria98.github.io)
 
 ## Lizenz
 
